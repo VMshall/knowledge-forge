@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Knowledge Forge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+  <header class="border-b border-gray-800 px-6 py-4">
+    <div class="max-w-5xl mx-auto flex items-center gap-3">
+      <span class="text-xl">🔮</span>
+      <h1 class="text-xl font-semibold">Knowledge Forge</h1>
+      <span id="docCount" class="text-xs text-gray-500 ml-2">0 documents</span>
+      <span class="text-xs text-gray-500 ml-auto">powered by Claude</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-6 py-8">
+    <div class="flex gap-2 mb-6">
+      <button onclick="showTab('add')" id="tab-add" class="px-4 py-2 rounded-lg text-sm font-medium bg-cyan-600 text-white">Add Documents</button>
+      <button onclick="showTab('ask')" id="tab-ask" class="px-4 py-2 rounded-lg text-sm font-medium bg-gray-800 text-gray-300 hover:bg-gray-700">Ask Questions</button>
+    </div>
+
+    <!-- Add tab -->
+    <div id="panel-add" class="space-y-4">
+      <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 space-y-4">
+        <h3 class="font-semibold">Add a Document</h3>
+        <input id="docTitle" type="text" placeholder="Document title" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500">
+        <textarea id="docContent" rows="6" placeholder="Paste document content here..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+        <input id="docTags" type="text" placeholder="Tags (comma-separated, e.g. policy, hr, finance)" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-cyan-500">
+        <button onclick="addDoc()" class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium px-5 py-2 rounded-lg text-sm transition-colors">Add Document</button>
+        <div id="addStatus" class="text-sm hidden"></div>
+      </div>
+      <div id="docList" class="space-y-2"></div>
+    </div>
+
+    <!-- Ask tab -->
+    <div id="panel-ask" class="hidden space-y-4">
+      <div class="flex gap-2">
+        <input id="question" type="text" placeholder="Ask anything about your documents..." class="flex-1 bg-gray-900 border border-gray-700 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-cyan-500">
+        <button onclick="askQuestion()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-5 rounded-xl text-sm font-medium transition-colors">Ask</button>
+      </div>
+      <div id="answerLoading" class="hidden text-center py-8 text-gray-400">
+        <div class="inline-block animate-spin rounded-full h-6 w-6 border-2 border-cyan-400 border-t-transparent mb-2"></div>
+        <p class="text-sm">Searching knowledge base…</p>
+      </div>
+      <div id="answerResult" class="hidden bg-gray-900 border border-gray-800 rounded-xl p-5">
+        <div class="flex items-center gap-2 mb-3">
+          <div id="confidenceDot" class="w-2 h-2 rounded-full"></div>
+          <span id="confidenceLabel" class="text-xs font-medium uppercase tracking-wider"></span>
+        </div>
+        <p id="answerText" class="text-sm text-gray-200 leading-relaxed whitespace-pre-wrap"></p>
+        <div id="sources" class="mt-3 pt-3 border-t border-gray-700 hidden">
+          <div class="text-xs text-gray-500 mb-1">Sources</div>
+          <div id="sourcesList" class="flex flex-wrap gap-1"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const API = '';
+
+    function showTab(tab) {
+      ['add','ask'].forEach(t => {
+        document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+        const btn = document.getElementById(`tab-${t}`);
+        btn.className = t === tab
+          ? 'px-4 py-2 rounded-lg text-sm font-medium bg-cyan-600 text-white'
+          : 'px-4 py-2 rounded-lg text-sm font-medium bg-gray-800 text-gray-300 hover:bg-gray-700';
+      });
+      if (tab === 'ask') loadDocs();
+    }
+
+    async function loadDocs() {
+      const res = await fetch(`${API}/docs`);
+      const data = await res.json();
+      document.getElementById('docCount').textContent = `${data.documents.length} documents`;
+      const list = document.getElementById('docList');
+      list.innerHTML = data.documents.map(d => `
+        <div class="bg-gray-900 border border-gray-800 rounded-lg px-4 py-3 flex items-center gap-3">
+          <span class="text-xs text-gray-500">${d.id}</span>
+          <span class="text-sm font-medium">${d.title}</span>
+          <div class="ml-auto flex gap-1">${d.tags.map(t => `<span class="text-xs bg-gray-700 text-gray-400 px-2 py-0.5 rounded">${t}</span>`).join('')}</div>
+        </div>`).join('') || '<p class="text-gray-500 text-sm">No documents yet.</p>';
+    }
+
+    async function addDoc() {
+      const title = document.getElementById('docTitle').value.trim();
+      const content = document.getElementById('docContent').value.trim();
+      const tags = document.getElementById('docTags').value.split(',').map(t => t.trim()).filter(Boolean);
+      if (!title || !content) return;
+      const status = document.getElementById('addStatus');
+      status.className = 'text-sm text-yellow-400';
+      status.textContent = 'Adding…';
+      status.classList.remove('hidden');
+      const res = await fetch(`${API}/add`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ title, content, tags })
+      });
+      const data = await res.json();
+      status.className = 'text-sm text-emerald-400';
+      status.textContent = `✓ ${data.message}`;
+      document.getElementById('docTitle').value = '';
+      document.getElementById('docContent').value = '';
+      document.getElementById('docTags').value = '';
+      loadDocs();
+    }
+
+    async function askQuestion() {
+      const question = document.getElementById('question').value.trim();
+      if (!question) return;
+      document.getElementById('answerLoading').classList.remove('hidden');
+      document.getElementById('answerResult').classList.add('hidden');
+      try {
+        const res = await fetch(`${API}/ask`, {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({ question })
+        });
+        const data = await res.json();
+        const colors = { high: 'bg-emerald-400', medium: 'bg-yellow-400', low: 'bg-gray-400', none: 'bg-gray-600' };
+        document.getElementById('confidenceDot').className = `w-2 h-2 rounded-full ${colors[data.confidence]}`;
+        document.getElementById('confidenceLabel').textContent = `${data.confidence} confidence`;
+        document.getElementById('answerText').textContent = data.answer;
+        const srcEl = document.getElementById('sources');
+        if (data.sources?.length) {
+          document.getElementById('sourcesList').innerHTML = data.sources.map(s => `<span class="text-xs bg-gray-800 text-gray-400 px-2 py-0.5 rounded font-mono">${s}</span>`).join('');
+          srcEl.classList.remove('hidden');
+        } else srcEl.classList.add('hidden');
+        document.getElementById('answerResult').classList.remove('hidden');
+      } catch(e) { alert('Error: ' + e.message); }
+      finally { document.getElementById('answerLoading').classList.add('hidden'); }
+    }
+
+    document.getElementById('question').addEventListener('keydown', e => { if (e.key === 'Enter') askQuestion(); });
+    loadDocs();
+  </script>
+</body>
+</html>
